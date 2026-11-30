@@ -616,6 +616,8 @@ function setConnectionState(configName: string, active: boolean) {
     : vscode.ConfigurationTarget.Workspace;
   const targetConfig: any =
     connConfig.inspect("conn")!.workspaceFolderValue || connConfig.inspect("conn")!.workspaceValue;
+  // Changing the connection requires a trusted workspace.
+  if (!vscode.workspace.isTrusted) return;
   return connConfig.update("conn", { ...targetConfig, active }, target);
 }
 

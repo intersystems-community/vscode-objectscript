@@ -123,6 +123,10 @@ export async function connectFolderToServerNamespace(): Promise<void> {
   if (!namespace) {
     return;
   }
+  if (!vscode.workspace.isTrusted) {
+    vscode.window.showErrorMessage("Changing the connection requires a trusted workspace.", "Dismiss");
+    return;
+  }
   // Update folder's config object
   const config = vscode.workspace.getConfiguration("objectscript", folder);
   if (vscode.workspace.workspaceFile && items.length == 1) {

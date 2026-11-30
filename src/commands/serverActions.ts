@@ -69,6 +69,10 @@ export async function serverActions(): Promise<void> {
           : vscode.ConfigurationTarget.Workspace;
         const targetConfig =
           connConfig.inspect("conn").workspaceFolderValue || connConfig.inspect("conn").workspaceValue;
+        if (!vscode.workspace.isTrusted) {
+          vscode.window.showErrorMessage("Changing the connection requires a trusted workspace.", "Dismiss");
+          return;
+        }
         return connConfig.update("conn", { ...targetConfig, active: !active }, target);
       }
       case "refreshConnection": {
@@ -112,6 +116,10 @@ export async function serverActions(): Promise<void> {
             : vscode.ConfigurationTarget.Workspace;
           const targetConfig =
             connConfig.inspect("conn").workspaceFolderValue || connConfig.inspect("conn").workspaceValue;
+          if (!vscode.workspace.isTrusted) {
+            vscode.window.showErrorMessage("Changing the connection requires a trusted workspace.", "Dismiss");
+            return;
+          }
           return connConfig.update("conn", { ...targetConfig, ns: namespace }, target);
         }
         break;

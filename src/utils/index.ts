@@ -577,6 +577,11 @@ export async function portFromDockerCompose(
   if (!internalPort || !internalSuperserverPort || !file || !service || service === "") {
     return { docker: false, port: null, superserverPort: null };
   }
+  // These values are interpolated into shell commands below, so require each to be exactly what it should be
+  const isPort = (value: unknown) => Number.isInteger(value) && <number>value > 0 && <number>value < 65536;
+  if (!/^[\w.-]+$/.test(service) || !isPort(internalPort) || !isPort(internalSuperserverPort)) {
+    throw new Error("Invalid 'docker-compose' object in 'objectscript.conn' settings.");
+  }
 
   const result: { port: number | null; superserverPort: number | null; docker: boolean; service?: string } = {
     port: null,
@@ -610,8 +615,13 @@ export async function portFromDockerCompose(
     return result;
   }
 
-  const envFileParam = envFile ? `--env-file ${envFile}` : "";
-  const cmd = `${await composeCommand(cwd)} -f ${file} ${envFileParam} `;
+  if (envFile && !(await fileExists(vscode.Uri.file(path.resolve(cwd, envFile))))) {
+    throw new Error(`File '${envFile}' not found in ${cwd}.`);
+  }
+  // Both paths exist. Quote them for the shell; a Windows path can't contain a double quote.
+  const quote = (p: string) => (process.platform == "win32" ? `"${p}"` : `'${p.replace(/'/g, "'\\''")}'`);
+  const envFileParam = envFile ? `--env-file ${quote(envFile)}` : "";
+  const cmd = `${await composeCommand(cwd)} -f ${quote(file)} ${envFileParam} `;
 
   if (cmd.startsWith("podman compose ") || cmd.startsWith("podman-compose ")) {
     return portFromPodmanCompose(cmd, cwd, file, service, internalPort, internalSuperserverPort, dockerCompose, result);

@@ -26,27 +26,13 @@
   "publisher": "intersystems-community",
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": true
+      "supported": "limited",
+      "description": "Connections defined in workspace settings are ignored until the workspace is trusted.",
+      "restrictedConfigurations": [
+        "objectscript.conn"
+      ]
     }
   },
-  "contributors": [
-    {
-      "name": "Dmitry Maslennikov",
-      "email": "mrdaimor@gmail.com"
-    },
-    {
-      "name": "Nikita Savchenko",
-      "email": "me@nikita.tk"
-    },
-    {
-      "name": "Oleg Dmitrovich",
-      "email": "doublefint@gmail.com"
-    },
-    {
-      "name": "John Murray",
-      "email": "johnm@georgejames.com"
-    }
-  ],
   "engines": {
     "vscode": "^1.109.0"
   },
