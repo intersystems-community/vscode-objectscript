@@ -1737,7 +1737,7 @@
     "@vscode/dts": "^0.4.1",
     "@vscode/test-electron": "^3.1.0",
     "eslint": "^10.12.0",
-    "glob": "^11.1.0",
+    "glob": "^15.0.0",
     "globals": "^15.12.0",
     "mocha": "^12.0.0",
     "path-browserify": "^1.0.1",
