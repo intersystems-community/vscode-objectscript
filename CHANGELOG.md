@@ -1,5 +1,11 @@
 # Change Log
 
+## [3.8.9] 01-Dec-2026
+- Fixes
+  - Fix deletion of package with subpackages from InterSystems Explorer (#1913)
+  - Sync client-side abstract documents as text, not bytes (#1914)
+  - Restrict objectscript.conn in untrusted workspaces and validate docker-compose settings
+
 ## [3.8.8] 12-Nov-2026
 - Fixes
   - Remove `minimatch` dependency (#1898)
