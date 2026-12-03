@@ -273,7 +273,8 @@ export function currentFileFromContent(
   name += ext ? "." + ext.toLowerCase() : "";
 
   if (typeof content === "string") {
-    const firstLF = content.indexOf("\n");
+    // Lookup tables may have CRLF on the first two lines while otherwise being LF, so check their last line break instead
+    const firstLF = fileName.toLowerCase().endsWith(".lut") ? content.lastIndexOf("\n") : content.indexOf("\n");
     return {
       content,
       fileName,
