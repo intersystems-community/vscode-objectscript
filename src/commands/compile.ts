@@ -25,6 +25,7 @@ import {
   isClassDeployed,
   isClassOrRtn,
   isCompilable,
+  joinWithEol,
   lastUsedLocalUri,
   notIsfs,
   notNull,
@@ -143,8 +144,7 @@ export async function importFile(
         : data.result.content;
       const newContentArray = updateStorage(oldContentArray, storage);
       if (oldContentArray.some((oldLine, index) => oldLine !== newContentArray[index])) {
-        const EOL = ((<CurrentTextFile>file)?.eol ?? vscode.EndOfLine.LF) == vscode.EndOfLine.CRLF ? "\r\n" : "\n";
-        const newContent = newContentArray.join(EOL);
+        const newContent = joinWithEol(newContentArray, (<CurrentTextFile>file)?.eol ?? vscode.EndOfLine.LF);
         await vscode.workspace.fs.writeFile(file.uri, new TextEncoder().encode(newContent));
       }
     }
@@ -264,11 +264,7 @@ export async function loadChanges(
               file.uri,
               Buffer.isBuffer(content)
                 ? content
-                : new TextEncoder().encode(
-                    content.join(
-                      ((<CurrentTextFile>file)?.eol ?? vscode.EndOfLine.LF) == vscode.EndOfLine.CRLF ? "\r\n" : "\n"
-                    )
-                  )
+                : new TextEncoder().encode(joinWithEol(content, (<CurrentTextFile>file)?.eol ?? vscode.EndOfLine.LF))
             )
             .then(undefined, (e) => {
               // Save failed, so remove this URI from the set
