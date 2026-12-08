@@ -238,6 +238,32 @@ export const classNameRegex = /^[ \t]*Class[ \t]+(%?[\p{L}\d\u{100}-\u{ffff}]+(?
 /** A regex for extracting the name and type of a routine from its content */
 export const routineNameTypeRegex = /^ROUTINE ([^\s]+)(?:\s*\[\s*Type\s*=\s*\b([a-z]{3})\b)?/i;
 
+/**
+ * Determine the line ending that `content` consistently uses.
+ * Only reports `CRLF` when every line ends that way.
+ */
+function detectEol(content: string): vscode.EndOfLine {
+  return content.includes("\n") && !/(?<!\r)\n/.test(content) ? vscode.EndOfLine.CRLF : vscode.EndOfLine.LF;
+}
+
+/**
+ * Join `lines` back into a single string.
+ * When `eol` is `CRLF`, a `\r` is appended to any line but the last that
+ * doesn't already end with one; an existing `\r` is never stripped, and the
+ * last element is never touched.
+ */
+export function joinWithEol(lines: string[], eol: vscode.EndOfLine): string {
+  if (eol !== vscode.EndOfLine.CRLF) return lines.join("\n");
+  const lastIdx = lines.length - 1;
+  let result = "";
+  for (let i = 0; i <= lastIdx; i++) {
+    if (i > 0) result += "\n";
+    result += lines[i];
+    if (i !== lastIdx && !lines[i].endsWith("\r")) result += "\r";
+  }
+  return result;
+}
+
 export function currentFileFromContent(
   uri: vscode.Uri,
   content: string | Buffer,
@@ -273,7 +299,6 @@ export function currentFileFromContent(
   name += ext ? "." + ext.toLowerCase() : "";
 
   if (typeof content === "string") {
-    const firstLF = content.indexOf("\n");
     return {
       content,
       fileName,
@@ -281,7 +306,7 @@ export function currentFileFromContent(
       workspaceFolder,
       name,
       uniqueId: `${workspaceFolder}:${name}`,
-      eol: firstLF > 0 && content[firstLF - 1] === "\r" ? vscode.EndOfLine.CRLF : vscode.EndOfLine.LF,
+      eol: detectEol(content),
     };
   } else {
     return {
