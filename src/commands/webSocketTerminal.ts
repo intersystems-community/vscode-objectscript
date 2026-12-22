@@ -104,6 +104,12 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
   /** Fallback timer, so a missing `color` reply can't leave pasted input invisible */
   private _echoHeldTimer?: NodeJS.Timeout;
 
+  /** Whether a `color` request is currently awaiting a reply from the server */
+  private _colorInFlight = false;
+
+  /** Whether `_input` changed since the in-flight `color` request was sent, so its reply will be stale */
+  private _colorPending = false;
+
   /** The `RegExp` used to strip ANSI color escape codes from a string */
   // eslint-disable-next-line no-control-regex
   private _colorsRegex = /\x1b[^m]*?m/g;
@@ -135,6 +141,21 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
     this._echoHeld = undefined;
     clearTimeout(this._echoHeldTimer);
     this._echoHeldTimer = undefined;
+  }
+
+  /**
+   * Request syntax coloring for the current input, keeping at most one `color` request in flight at a time.
+   * Rapid typing would otherwise queue up many overlapping requests on the same connection.
+   */
+  private _sendColor(): void {
+    if (this._state != "prompt" || this._input == "") return;
+    if (this._colorInFlight) {
+      // A reply is already pending; mark that it will be stale once it arrives
+      this._colorPending = true;
+      return;
+    }
+    this._colorInFlight = true;
+    this._socket.send(JSON.stringify({ type: "color", input: this._input }));
   }
 
   /** Return `text` without its first `from` visible characters, starting in the color active there */
@@ -346,6 +367,13 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
             );
             break;
           case "color": {
+            this._colorInFlight = false;
+            if (this._colorPending) {
+              // _input changed while this reply was in flight, so it's stale; request a fresh one instead
+              this._colorPending = false;
+              this._sendColor();
+              break;
+            }
             // Outdated: the input is no longer on screen
             if (this._state != "prompt") break;
             if (this._echoHeld != undefined) {
@@ -466,10 +494,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
         this._input = inputArr.join("\r\n");
         this._moveCursor(-1);
         this._hideCursorWrite(`\x1b7\x1b[0J${trailingText}\x1b8`);
-        if (this._input != "" && this._state == "prompt") {
-          // Syntax color input
-          this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-        }
+        // Syntax color input
+        this._sendColor();
         return;
       }
       case keys.del: {
@@ -485,10 +511,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
             inputArr[inputArr.length - 1].slice(0, this._cursorCol - this._margin) + trailingText;
           this._input = inputArr.join("\r\n");
           this._hideCursorWrite(`\x1b7\x1b[0J${trailingText}\x1b8`);
-          if (this._input != "" && this._state == "prompt") {
-            // Syntax color input
-            this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-          }
+          // Syntax color input
+          this._sendColor();
         }
         return;
       }
@@ -523,10 +547,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
         this._moveCursor(this._margin - this._cursorCol);
         this._hideCursorWrite(`\x1b[0J${this._input}`);
         this._cursorCol = this._margin + this._input.length;
-        if (this._input != "") {
-          // Syntax color input
-          this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-        }
+        // Syntax color input
+        this._sendColor();
         return;
       }
       case keys.down: {
@@ -556,10 +578,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
         this._moveCursor(this._margin - this._cursorCol);
         this._hideCursorWrite(`\x1b[0J${this._input}`);
         this._cursorCol = this._margin + this._input.length;
-        if (this._input != "") {
-          // Syntax color input
-          this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-        }
+        // Syntax color input
+        this._sendColor();
         return;
       }
       case keys.left: {
@@ -638,10 +658,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
             this._hideCursorWrite("\x1b[0J");
             inputArr[inputArr.length - 1] = "";
             this._input = inputArr.join("\r\n");
-            if (this._input != "") {
-              // Syntax color input
-              this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-            }
+            // Syntax color input
+            this._sendColor();
           }
         }
         return;
@@ -749,9 +767,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
           // Save the cursor position, write the text, restore the cursor position, then move the cursor manually
           this._hideCursorWrite(`\x1b7${eraseAfterCursor}${char}\x1b8${rowStr}${colStr}`);
         }
-        if (this._input != "" && this._state == "prompt") {
-          this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-        }
+        // Syntax color input
+        this._sendColor();
         if (this._echoHeld != undefined && !submit) {
           // If no coloring arrives in time, write the raw text: uncolored, but never invisible
           clearTimeout(this._echoHeldTimer);
@@ -820,10 +837,8 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
           `\r\n${this.multiLinePrompt}`
         )}\x1b8`
       );
-      if (this._state == "prompt") {
-        // Syntax color input
-        this._socket.send(JSON.stringify({ type: "color", input: this._input }));
-      }
+      // Syntax color input
+      this._sendColor();
     } else {
       this._cols = dimensions.columns;
     }
