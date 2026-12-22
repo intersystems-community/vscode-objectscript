@@ -53,7 +53,6 @@ function convertClientPathToDebugger(uri: vscode.Uri, namespace: string): string
   }
 
   namespace = encodeURIComponent(namespace);
-  fileName = encodeURIComponent(fileName);
   return `dbgp://|${namespace}|${fileName}`;
 }
 
