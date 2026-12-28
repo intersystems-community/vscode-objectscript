@@ -132,6 +132,8 @@ export interface CurrentFile {
 export interface CurrentTextFile extends CurrentFile {
   content: string;
   eol: vscode.EndOfLine;
+  /** Only set for files read from an editor */
+  encoding?: string;
 }
 
 export interface CurrentBinaryFile extends CurrentFile {
@@ -168,6 +170,32 @@ export function otherDocExtsForUri(uri: vscode.Uri): string[] {
   const api = new AtelierAPI(uri);
   const { host, port, pathPrefix, ns } = api.config;
   return otherDocExts.get(`${host}:${port}${pathPrefix}[${ns}]`.toLowerCase()) ?? [];
+}
+
+/**
+ * Web app files are synced as raw bytes, except on non-Unicode ("8-bit") servers, which need
+ * text to translate to their native encoding. Binary and non-UTF-8 files are always bytes.
+ */
+export function webAppFileContent(bytes: Uint8Array, api: AtelierAPI): string | Buffer {
+  if (!api.config.unicode && !bytes.includes(0)) {
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      // Not valid UTF-8, so use the raw bytes
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+/** Whether to fetch document `name` as raw bytes. `file` is the local copy being synced, if any. */
+export function fetchAsBytes(name: string, api: AtelierAPI, file?: CurrentTextFile | CurrentBinaryFile): boolean {
+  if (!name.includes("/")) return false;
+  if (api.config.unicode) return true;
+  if (!file) return false;
+  // Don't rewrite a local file that isn't UTF-8 with text, which is always written as UTF-8
+  return (
+    typeof file.content != "string" || ("encoding" in file && !!file.encoding && !file.encoding.startsWith("utf8"))
+  );
 }
 
 /** Determine the server name of a non-`isfs` non-ObjectScript file (any file that's not CLS,MAC,INT,INC). */
@@ -364,6 +392,7 @@ export function currentFile(document?: vscode.TextDocument | null): CurrentTextF
     uri,
     unredirectedUri: document.uri,
     eol,
+    encoding: document.encoding,
     workspaceFolder,
     uniqueId,
   };

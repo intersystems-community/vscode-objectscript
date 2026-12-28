@@ -16,6 +16,7 @@ import {
   isCompilable,
   uriIsAncestorOf,
   getServerDocName,
+  webAppFileContent,
 } from ".";
 import { AtelierAPI } from "../api";
 import { compile, importFile } from "../commands/compile";
@@ -66,13 +67,13 @@ async function getCurrentFile(
     }
     return currentFileFromContent(
       uri,
-      Buffer.isBuffer(content) && !name?.includes("/")
-        ? // We need the content as a string for all but web app files
-          textDecoder.decode(content)
+      Buffer.isBuffer(content)
+        ? name?.includes("/")
+          ? webAppFileContent(content, new AtelierAPI(uri))
+          : // We need the content as a string for all but web app files
+            textDecoder.decode(content)
         : // string[] must be turned into string
-          Array.isArray(content)
-          ? content.join("\n")
-          : content,
+          content.join("\n"),
       name
     );
   } catch (error) {
