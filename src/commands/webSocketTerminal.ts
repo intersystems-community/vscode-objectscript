@@ -104,11 +104,13 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
   /** Fallback timer, so a missing `color` reply can't leave pasted input invisible */
   private _echoHeldTimer?: NodeJS.Timeout;
 
-  /** Whether a `color` request is currently awaiting a reply from the server */
-  private _colorInFlight = false;
-
-  /** Whether `_input` changed since the in-flight `color` request was sent, so its reply will be stale */
-  private _colorPending = false;
+  /**
+   * State of the `color` request to the server:
+   * - `null`: no request is awaiting a reply
+   * - `false`: a request is awaiting a reply
+   * - `true`: a request is awaiting a reply, but `_input` changed since it was sent, so the reply will be stale
+   */
+  private _colorPending: boolean | null = null;
 
   /** The `RegExp` used to strip ANSI color escape codes from a string */
   // eslint-disable-next-line no-control-regex
@@ -149,12 +151,12 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
    */
   private _sendColor(): void {
     if (this._state != "prompt" || this._input == "") return;
-    if (this._colorInFlight) {
+    if (this._colorPending != null) {
       // A reply is already pending; mark that it will be stale once it arrives
       this._colorPending = true;
       return;
     }
-    this._colorInFlight = true;
+    this._colorPending = false;
     this._socket.send(JSON.stringify({ type: "color", input: this._input }));
   }
 
@@ -367,10 +369,10 @@ class WebSocketTerminal implements vscode.Pseudoterminal {
             );
             break;
           case "color": {
-            this._colorInFlight = false;
-            if (this._colorPending) {
+            const stale = this._colorPending;
+            this._colorPending = null;
+            if (stale) {
               // _input changed while this reply was in flight, so it's stale; request a fresh one instead
-              this._colorPending = false;
               this._sendColor();
               break;
             }
