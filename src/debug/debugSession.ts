@@ -1,8 +1,8 @@
 import vscode = require("vscode");
-import { currentFile, getFileText, methodOffsetToLine, stripClassMemberNameQuotes } from "../utils";
+import { currentFile, getFileText, methodOffsetToLine, notIsfs, stripClassMemberNameQuotes } from "../utils";
 import {
   InitializedEvent,
-  LoggingDebugSession,
+  DebugSession,
   ErrorDestination,
   OutputEvent,
   StoppedEvent,
@@ -56,12 +56,7 @@ function convertClientPathToDebugger(uri: vscode.Uri, namespace: string): string
   return `dbgp://|${namespace}|${fileName}`;
 }
 
-export class ObjectScriptDebugSession extends LoggingDebugSession {
-  /** After setupAPI() has been called this will return the serverId string */
-  public get serverId(): string | undefined {
-    return this._api?.serverId;
-  }
-
+export class ObjectScriptDebugSession extends DebugSession {
   private _api?: AtelierAPI;
 
   private _workspaceFolderUri?: vscode.Uri;
@@ -77,6 +72,9 @@ export class ObjectScriptDebugSession extends LoggingDebugSession {
   private _url!: string;
 
   private _debugTargetSet = false;
+
+  /** If the launch or attach failed, or the session was disconnected */
+  private _sessionEnded = false;
 
   private _stackFrameIdCounter = 1;
 
@@ -134,11 +132,23 @@ export class ObjectScriptDebugSession extends LoggingDebugSession {
     this.setDebuggerColumnsStartAt1(false);
   }
 
-  /** Wait indefinitely for the debug target to be set */
+  /** Wait for the debug target to be set. Throws if the session ends first. */
   private async _waitForDebugTarget(): Promise<void> {
     do {
       await new Promise((resolve) => setTimeout(resolve, 100)); // Wait 100 ms
+      if (this._sessionEnded) throw new Error("The debug session ended before the debug target was set");
     } while (!this._debugTargetSet);
+  }
+
+  /**
+   * Whether breakpoints can be set in documents from this workspace folder. All isfs folders for the same server
+   * and namespace show the same code, such as a `?csp` folder for web files and another for classes and routines.
+   */
+  private _isDebuggableFolder(folderUri: vscode.Uri): boolean {
+    if (!this._workspaceFolderUri || folderUri.toString() == this._workspaceFolderUri.toString()) return true;
+    if (notIsfs(folderUri) || notIsfs(this._workspaceFolderUri)) return false;
+    const api = new AtelierAPI(folderUri);
+    return api.serverId == this._api!.serverId && api.ns == this._namespace;
   }
 
   /** To be called immediately after construction */
@@ -265,6 +275,7 @@ export class ObjectScriptDebugSession extends LoggingDebugSession {
       await this._connection!.sendFeatureSetCommand("debug_target", debugTarget, true);
       sendDebuggerTelemetryEvent("launch");
     } catch (error: any) {
+      this._sessionEnded = true;
       this.sendErrorResponse(response, error);
       return;
     }
@@ -303,6 +314,7 @@ export class ObjectScriptDebugSession extends LoggingDebugSession {
       }
       sendDebuggerTelemetryEvent(this._isCsp ? "rest" : this._isUnitTest ? "unittest" : "attach");
     } catch (error: any) {
+      this._sessionEnded = true;
       this.sendErrorResponse(response, error);
       return;
     }
@@ -352,6 +364,7 @@ export class ObjectScriptDebugSession extends LoggingDebugSession {
     args: DebugProtocol.DisconnectArguments
   ): Promise<void> {
     this._debugTargetSet = false;
+    this._sessionEnded = true;
     if (this._connection) {
       // Detach is always supported by the debug agent
       // If attach, it will detach from the target
@@ -381,12 +394,16 @@ export class ObjectScriptDebugSession extends LoggingDebugSession {
           ? vscode.Uri.file(args.source.path!)
           : vscode.Uri.parse(args.source.path!);
       const wsFolder = vscode.workspace.getWorkspaceFolder(uri);
-      if (!wsFolder || (this._workspaceFolderUri && wsFolder.uri.toString() != this._workspaceFolderUri.toString())) {
+      if (!wsFolder || !this._isDebuggableFolder(wsFolder.uri)) {
         response.body = {
           breakpoints: args.breakpoints!.map(() => {
             return {
               verified: false,
-              message: "This file is not from the same workspace folder as the debug target",
+              message: `This file is not from the same ${
+                this._workspaceFolderUri && !notIsfs(this._workspaceFolderUri)
+                  ? "server and namespace"
+                  : "workspace folder"
+              } as the debug target`,
               reason: "failed",
             };
           }),

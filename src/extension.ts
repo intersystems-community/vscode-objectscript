@@ -1408,7 +1408,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<server
     vscode.languages.registerWorkspaceSymbolProvider(new WorkspaceSymbolProvider()),
     vscode.debug.registerDebugConfigurationProvider("objectscript", new ObjectScriptConfigurationProvider()),
     vscode.debug.registerDebugAdapterDescriptorFactory("objectscript", debugAdapterFactory),
-    debugAdapterFactory,
     vscode.languages.registerCodeLensProvider(
       documentSelector(clsLangId, macLangId, intLangId),
       new ObjectScriptCodeLensProvider()
