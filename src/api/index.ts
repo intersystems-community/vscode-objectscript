@@ -62,6 +62,7 @@ export interface ConnectionSettings {
   auth: Authorization;
   docker?: boolean;
   dockerService?: string;
+  unicode?: boolean;
 }
 
 /**
@@ -124,6 +125,7 @@ export class AtelierAPI {
     const serverVersion = workspaceState.get(wsKey + ":serverVersion", DEFAULT_SERVER_VERSION);
     const docker = workspaceState.get(wsKey + ":docker", false);
     const dockerService = workspaceState.get<string>(wsKey + ":dockerService");
+    const unicode = workspaceState.get(wsKey + ":unicode", true);
     return {
       serverName,
       active,
@@ -135,6 +137,7 @@ export class AtelierAPI {
       superserverPort,
       pathPrefix,
       ns,
+      unicode,
       auth,
       docker,
       dockerService,
@@ -634,6 +637,8 @@ export class AtelierAPI {
             .split(" ")
             .shift()
         )!.version;
+        // The build number in $ZVERSION ends with a capital "U" for a Unicode installation
+        const unicode = /\(Build [\d_]+U\)/.test(data.version);
         if (this.ns && this.ns.length && !data.namespaces.includes(this.ns) && checkNs) {
           throw {
             code: "WrongNamespace",
@@ -645,6 +650,7 @@ export class AtelierAPI {
         return Promise.all([
           workspaceState.update(this.configName + ":apiVersion", apiVersion),
           workspaceState.update(this.configName + ":serverVersion", serverVersion),
+          workspaceState.update(this.configName + ":unicode", unicode),
         ]).then(() => info);
       }
     });

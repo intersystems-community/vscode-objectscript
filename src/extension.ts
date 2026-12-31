@@ -884,14 +884,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<server
       reporter = undefined;
     }
   }
-
-  // workaround for Theia, issue https://github.com/eclipse-theia/theia/issues/8435
-  workspaceState = {
-    keys: context.workspaceState.keys,
-    get: <T>(key: string, defaultValue?: T): T | undefined =>
-      context.workspaceState.get(key, defaultValue) || defaultValue,
-    update: (key: string, value: any): Thenable<void> => context.workspaceState.update(key, value),
-  };
+  workspaceState = context.workspaceState;
   extensionContext = context;
   workspaceState.update("workspaceFolder", undefined);
 

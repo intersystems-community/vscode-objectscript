@@ -19,6 +19,8 @@ import {
   CurrentTextFile,
   displayableUri,
   exportedUris,
+  fetchAsBytes,
+  getServerDocName,
   getWsServerConnection,
   handleError,
   isClass,
@@ -31,6 +33,7 @@ import {
   notNull,
   outputChannel,
   RateLimiter,
+  webAppFileContent,
 } from "../utils";
 import { StudioActions } from "./studio";
 import { NodeBase, PackageNode, RootNode } from "../explorer/nodes";
@@ -57,7 +60,7 @@ export async function checkChangedOnServer(file: CurrentTextFile | CurrentBinary
   const mtime =
     workspaceState.get(`${file.uniqueId}:mtime`, null) ||
     (await api
-      .getDoc(file.name, file.uri, undefined, undefined, file.name.includes("/"))
+      .getDoc(file.name, file.uri, undefined, undefined, fetchAsBytes(file.name, api, file))
       .then((data) => data.result)
       .then(async ({ ts, content }) => {
         const serverTime = Number(new Date(ts + "Z"));
@@ -249,8 +252,8 @@ export async function loadChanges(
             !vscode.workspace.getConfiguration("objectscript", file.uri).get("refreshClassesOnSync") &&
             !forceRefreshClasses
           )) {
-            content = (await api.getDoc(file.name, file.uri, undefined, undefined, file.name.includes("/"))).result
-              .content;
+            content = (await api.getDoc(file.name, file.uri, undefined, undefined, fetchAsBytes(file.name, api, file)))
+              .result.content;
           } else {
             // Insert/update the storage part of class definition.
             content = new TextDecoder().decode(await vscode.workspace.fs.readFile(file.uri)).split(/\r?\n/);
@@ -400,7 +403,7 @@ export async function importAndCompileCurrentFile(askFlags = false): Promise<any
     return;
   }
 
-  if (file.name.includes("/")) {
+  if (file.name.includes("/") && new AtelierAPI(file.uri).config.unicode) {
     // Need to send the raw bytes from disk to the server for web app files
     try {
       file = currentFileFromContent(file.uri, Buffer.from(await vscode.workspace.fs.readFile(file.uri)));
@@ -502,7 +505,9 @@ async function importFiles(files: vscode.Uri[], noCompile = false) {
             return;
           }
         }
-        const curFile = currentFileFromContent(uri, content);
+        const name = isClassOrRtn(uri.path) ? undefined : getServerDocName(uri);
+        if (name?.includes("/")) content = webAppFileContent(contentBytes, new AtelierAPI(uri));
+        const curFile = currentFileFromContent(uri, content, name);
         if (curFile) {
           if (isCompilable(curFile.name)) toCompile.push(curFile);
           await importFile(curFile, !noCompile);

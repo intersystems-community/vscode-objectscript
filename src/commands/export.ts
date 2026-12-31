@@ -5,6 +5,7 @@ import { config, explorerProvider, OBJECTSCRIPT_FILE_SCHEMA, schemas, workspaceS
 import {
   currentFile,
   exportedUris,
+  fetchAsBytes,
   getWsFolder,
   handleError,
   isClassOrRtn,
@@ -102,8 +103,7 @@ async function exportFile(wsFolderUri: vscode.Uri, namespace: string, name: stri
     outputChannel.appendLine(`Export '${name}' to '${displayableUri(fileUri)}' - ${status}`);
 
   try {
-    // Web app files must always be fetched as raw bytes
-    const data = await api.getDoc(name, wsFolderUri, undefined, undefined, name.includes("/"));
+    const data = await api.getDoc(name, wsFolderUri, undefined, undefined, fetchAsBytes(name, api));
     if (!data || !data.result) {
       throw new Error("Received malformed JSON object from server fetching document");
     }
